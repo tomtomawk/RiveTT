@@ -72,6 +72,8 @@ FACADE_OVERRIDES = {
 # Outils traites par le serveur seul, sans Revit : l'absence d'outil runtime est voulue.
 # Doit rester aligne sur ToolCatalogParitySourceTests.ServerOnlyTools.
 SERVER_ONLY = {
+    "list_revit_sessions": "liste les processus Revit depuis le serveur",
+    "select_revit_session": "selectionne la cible de routage du serveur",
     "test_image_relay": "verifie que le client MCP relaie les images, sans Revit",
     "validate_spec": "controle un logement decrit en JSON avant construction, sans Revit",
 }

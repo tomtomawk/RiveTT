@@ -249,6 +249,12 @@ liste.
 
 ## 6. Vérifications qui restent à faire en session Revit réelle
 
+- Alertes à l’ouverture : provoquer une boîte de dialogue prise en charge, puis vérifier la réponse de Revit, `dismissedDialogs[].overrideAccepted` et les avertissements ; vérifier également les détails après un échec d’ouverture. Vérifier aussi le signalement immédiat si Revit refuse une réponse, le maintien du refus des commandes pendant le blocage, puis la reprise après fermeture manuelle. Les fenêtres non interceptées peuvent toujours bloquer jusqu’au délai dépassé.
+
+
+- Multi-session : ouvrir deux processus Revit avec des documents distincts, les lister et sélectionner chacun, vérifier `get_project_info` et les verrous propres à chaque processus ; fermer la cible et confirmer qu’aucun appel ne bascule vers l’autre avant une nouvelle sélection. À vérifier sur poste réel.
+
+
 - **Fenêtre État RiveTT** — vérifier Lecture seule, Écriture autorisée et session
   indisponible, avec/sans document ; titre unique, pied de page version et bouton
   du journal d'activité. Contrôler la lisibilité à 100 % et 150 % de mise à l'échelle.

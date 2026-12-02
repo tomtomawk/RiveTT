@@ -20,7 +20,7 @@ builder.Services
             Version = ConnectorVersions.McpServer
         };
         options.ServerInstructions =
-            "RiveTT connects automatically to the active Revit session (2026.5+ or 2027) through a local Windows named pipe. " +
+            "RiveTT connects to a Revit session (2026.5+ or 2027) through a local Windows named pipe. Use list_revit_sessions and select_revit_session to choose a process. The first call otherwise selects the most recently started session and retains it; if it closes, select another explicitly. " +
             "It is always in automatic mode: commands never open an authorization dialog. " +
             "BUT every Revit session starts READ-ONLY: tools that can modify the model are refused with " +
             "PermissionDenied until a human presses Ecriture in the RiveTT ribbon panel (Add-Ins tab). " +

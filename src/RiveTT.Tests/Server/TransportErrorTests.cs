@@ -44,6 +44,8 @@ public class TransportErrorTests
 
         Assert.Equal("Timeout", error["error"]!["code"]!.Value<string>());
         Assert.Contains("120s", error["error"]!["suggestion"]!.Value<string>());
+        Assert.Equal(JTokenType.Null, error["error"]!["modelChanged"]!.Type);
+        Assert.True(error["error"]!["operationMayStillBeRunning"]!.Value<bool>());
     }
 
     [Fact]

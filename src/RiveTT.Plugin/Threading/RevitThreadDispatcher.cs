@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using System.Diagnostics;
 using Autodesk.Revit.UI;
 using Newtonsoft.Json.Linq;
 using RiveTT.Core.Results;
@@ -46,15 +48,27 @@ public class RevitThreadDispatcher
             }
         }
 
-        if (!_handler.WaitForCompletion(timeoutMs))
+        if (!_handler.WaitForCompletionOrBlocked(timeoutMs, out var blocked))
         {
-            // H5: clear the prepared/pending state on timeout, otherwise _hasPendingOrRunning
-            // stays true and the very next request is refused until Revit eventually fires
-            // the deferred event.
+            if (blocked != null)
+            {
+                _handler.ClearPreparedExecution();
+                return RiveTTResult<object>.Fail(RiveTTErrorCode.Timeout,
+                    $"Revit is blocked by a dialog while executing '{tool.Name}'; no response was accepted.",
+                    suggestion: "Switch to the identified Revit process and cancel or resolve the dialog. The operation may still finish; check the result before retrying.",
+                    context: new Dictionary<string, object> {
+                        ["revitProcessId"] = Process.GetCurrentProcess().Id,
+                        ["dialogId"] = blocked.DialogId, ["dialogMessage"] = blocked.Message,
+                        ["attemptedResult"] = (object?)blocked.AttemptedResult ?? "none",
+                        ["overrideAccepted"] = false, ["operationMayStillBeRunning"] = true,
+                        ["cancellationConfirmed"] = false, ["modelChanged"] = "unknown" });
+            }
+            // A queued request can be cleared, but a running operation keeps the slot
+            // until Revit returns: a timeout does not cancel work on the UI thread.
             _handler.ClearPreparedExecution();
             return RiveTTResult<object>.Fail(RiveTTErrorCode.Timeout,
                 $"Tool '{tool.Name}' timed out after {timeoutMs}ms",
-                suggestion: "The operation took too long. If it was already running it may still complete inside Revit after this error (it would be logged as completed_after_timeout in the audit log) — verify the model state before retrying. Try with fewer elements.");
+                suggestion: "The operation took too long. If it was already running it may still complete inside Revit after this error (it would be logged as completed_after_timeout_or_blocked in the audit log) — verify the model state before retrying. Try with fewer elements.");
         }
 
         return _handler.Result ?? RiveTTResult<object>.Fail(

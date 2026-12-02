@@ -11,8 +11,8 @@ Ce document est autonome : les règles, procédures, conventions, signatures et 
 
 ## Règles impératives
 
-1. Commencer toute nouvelle session par un `get_project_info` complet. Les appels suivants peuvent masquer les niveaux, phases, sous-projets et liens déjà connus.
-2. Avant la première écriture, puis dès que la cible semble avoir changé, vérifier `execution.documentTitle` et `execution.revitProcessId`. Avec plusieurs Revit ouverts, le serveur joint l'instance la plus récemment démarrée.
+1. Avec plusieurs Revit ouverts, utiliser `list_revit_sessions`, puis `select_revit_session(processId)` pour choisir le processus. Sinon le premier appel sélectionne le plus récent et conserve cette cible ; si elle disparaît, choisir explicitement une autre session. Après chaque sélection, vérifier le document et le verrou avec `get_project_info`. Commencer toute nouvelle session par un `get_project_info` complet. Les appels suivants peuvent masquer les niveaux, phases, sous-projets et liens déjà connus.
+2. Avant la première écriture, puis dès que la cible semble avoir changé, vérifier `execution.documentTitle` et `execution.revitProcessId`. La cible reste sélectionnée jusqu'à un changement explicite.
 3. Chaque session Revit démarre en lecture seule. `execution.writesAllowed`, et non `execution.toolReadOnly`, indique si les écritures sont autorisées. Seul un humain peut lever le verrou depuis **Compléments → RiveTT → Écriture**.
 4. Sur `PermissionDenied` avec `writesAllowed: false`, s'arrêter et demander le déverrouillage. Aucun outil, pas même un `dryRun`, ne contourne ce verrou.
 5. Prévisualiser avec `dryRun: true` lorsque `execution.supportsDryRun` vaut `true`. Si cette capacité vaut `false`, une demande de `dryRun` est refusée avec `InvalidInput` avant toute exécution.
@@ -255,6 +255,9 @@ sans le dire.
 ## Conduite de session
 
 ### Ouvrir la session
+
+Lors des ouvertures et changements de document, `dismissedDialogs` décrit les réponses automatiques tentées. Pour chaque entrée, `overrideAccepted` indique si Revit a accepté la réponse ; `false` signifie que la fenêtre peut nécessiter une intervention. Si Revit refuse la réponse, ou si aucun choix sûr n’est connu pour une fenêtre détectée à l’ouverture, l’outil signale immédiatement le blocage avec `operationMayStillBeRunning` et `cancellationConfirmed: false`. Intervenir dans l’instance indiquée pour annuler ou résoudre la fenêtre, puis vérifier l’état avant de réessayer. Certaines fenêtres ne sont pas détectables par l’API et peuvent toujours entraîner un délai dépassé. Vérifier aussi `warnings`.
+
 
 1. Premier appel : `get_project_info` complet, une seule fois.
 2. Ensuite, le filtrer :
@@ -815,10 +818,10 @@ de cible et en cas d'écart de versions. `revitProcessId`, `documentTitle`, `too
 `supportsDryRun` et `writesAllowed` sont sur **chaque** réponse.
 
 `revitProcessId` et `documentTitle` disent **dans quel Revit et dans quel fichier**
-l'appel a eu lieu. Avec deux instances de Revit ouvertes, le serveur se connecte à la
-plus récemment démarrée : c'est un choix implicite, et ces deux champs sont ce qui le
-rend visible. Les surveiller sur une session longue — s'ils changent, la cible a
-changé.
+l'appel a eu lieu. La première connexion choisit l'instance la plus récemment démarrée ; utiliser
+`list_revit_sessions` et `select_revit_session` pour en choisir une autre. La cible
+reste fixée et sa disparition provoque une erreur. Surveiller ces champs, notamment
+après une sélection ou un changement de document.
 Un aperçu d'écriture contient toujours `dryRun: true` et `mutated: false`.
 
 `supportsDryRun` dit si **cet outil-là** sait prévisualiser. Quand il vaut `false`,
@@ -1189,7 +1192,7 @@ Sources vérifiées le 7 septembre 2026 :
 > Document **généré** par `tools/audit-tool-surface.py`. Ne pas éditer à la main :
 > relancer le script après toute modification de la surface d'outils.
 
-Relevé du 2026-09-27 — connecteur 0.6.1 — **207 outils publiés**, 204 classes runtime.
+Relevé du 2026-12-02 — connecteur 0.7.0 — **209 outils publiés**, 206 classes runtime.
 
 ### Comment lire ce document
 
@@ -1210,7 +1213,7 @@ Une flèche `→` signale une **façade** : un nom MCP qui appelle un autre outi
 
 | Mesure | Valeur |
 |---|---|
-| Outils publiés | **207** |
+| Outils publiés | **209** |
 | Dont écriture | **139** (67 %) — c'est la part que le verrou du ruban gouverne |
 | Écritures sans `dryRun` | **37** sur 139 — `execution.supportsDryRun` le dit par outil, et le routeur refuse `dryRun: true` sur les autres au lieu de les exécuter |
 | Défauts critiques et majeurs corrigés | **8**, gardés par `ConfirmedDefectFixSourceTests` |
@@ -1234,15 +1237,15 @@ Une flèche `→` signale une **façade** : un nom MCP qui appelle un autre outi
 | Documents | 8 | 4 % |
 | Sheets | 5 | 2 % |
 | Meta | 4 | 2 % |
+| (sans) | 4 | 2 % |
 | Workflows | 4 | 2 % |
 | Architecture | 2 | 1 % |
-| (sans) | 2 | 1 % |
 | Code | 1 | 0 % |
 | Interop | 1 | 0 % |
 
 Le ferraillage et la charpente métallique — 112 outils, 38 % de la surface — ont été
 retirés du dépôt, pas filtrés. Ce qui reste est le catalogue que l'agent lit à chaque
-session : 207 outils dont 67 % d'écriture, tous dans le périmètre logement,
+session : 209 outils dont 67 % d'écriture, tous dans le périmètre logement,
 équipement, tertiaire et santé.
 
 ### Défauts corrigés
@@ -1543,6 +1546,15 @@ documentation.
 | `get_cache_stats` | lecture | — | 4 | Return diagnostic hit/miss telemetry from the plugin-side tool-result cache. | — |
 | `ping_revit` | lecture | — | 2 | Test MCP connection to RiveTT. Displays a greeting in Revit. | — |
 
+#### (sans) — 4 outils
+
+| Outil | Nature | dryRun | Int. | Effet | Défaut probable |
+|---|---|---|---:|---|---|
+| `list_revit_sessions` | serveur seul | — | 3 | List available Revit processes and the target selected for this MCP server. Select by processId with select_revit_session; inspect get_project_info af… | — |
+| `select_revit_session` | serveur seul | — | 3 | Select a running Revit process by processId for subsequent calls from this MCP server. The selection persists until changed; if that session closes, c… | — |
+| `test_image_relay` | serveur seul | — | 3 | Diagnostic, no Revit needed: returns a fixed test image (a red square and the text TEST 42). If you can read TEST 42 in it, this client relays MCP ima… | — |
+| `validate_spec` | serveur seul | — | 3 | Check a dwelling DESIGN (JSON, before modelling anything) against the agency's dwelling rules: entrance open onto the living room, 1.20 x 2.20 m entra… | — |
+
 #### Workflows — 4 outils
 
 | Outil | Nature | dryRun | Int. | Effet | Défaut probable |
@@ -1558,13 +1570,6 @@ documentation.
 |---|---|---|---:|---|---|
 | `create_railing` | écriture | oui | 5 | Create a native Revit guardrail from a connected horizontal path. The path JSON is [{x,y,z}, ...] in mm. | — |
 | `set_wall_host` | écriture | oui | 2 | Revit 2027: associate a lining or façade wall with a host wall. Set hostWallId to 0 to detach it. offsetFromHost is in mm. | — |
-
-#### (sans) — 2 outils
-
-| Outil | Nature | dryRun | Int. | Effet | Défaut probable |
-|---|---|---|---:|---|---|
-| `test_image_relay` | serveur seul | — | 3 | Diagnostic, no Revit needed: returns a fixed test image (a red square and the text TEST 42). If you can read TEST 42 in it, this client relays MCP ima… | — |
-| `validate_spec` | serveur seul | — | 3 | Check a dwelling DESIGN (JSON, before modelling anything) against the agency's dwelling rules: entrance open onto the living room, 1.20 x 2.20 m entra… | — |
 
 #### Code — 1 outils
 
@@ -1628,7 +1633,7 @@ bout en bout par le connecteur.
 
 ### Exposé par l'API Revit, pas encore outillé
 
-Vérifié par recherche de l'API dans `src/RiveTT.Tools` sur les 207 outils : aucune de
+Vérifié par recherche de l'API dans `src/RiveTT.Tools` sur les 209 outils : aucune de
 ces capacités n'a de point d'entrée. Effort : **S** de l'ordre de la journée, **M** de
 la semaine, **L** au-delà.
 

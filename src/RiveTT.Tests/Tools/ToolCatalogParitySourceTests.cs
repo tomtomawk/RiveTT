@@ -24,6 +24,8 @@ public class ToolCatalogParitySourceTests
     /// </summary>
     private static readonly Dictionary<string, string> ServerOnlyTools = new(StringComparer.Ordinal)
     {
+        ["list_revit_sessions"] = "discovers Revit processes in the server",
+        ["select_revit_session"] = "selects the server routing target without calling Revit",
         ["test_image_relay"] = "checks that the MCP client relays images; must work with no Revit at all",
         ["validate_spec"] = "checks a dwelling design (JSON) against the rules before anything is built; pure computation, no model"
     };

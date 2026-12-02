@@ -16,6 +16,8 @@ public class ToolExecutionHandler : IExternalEventHandler
     private readonly AuditLogger _auditLogger;
     private int _executionId;
     private bool _hasPendingOrRunning;
+    private bool _started;
+    private bool _abandoned;
 
     public ToolExecutionHandler(AuditLogger? auditLogger = null)
     {
@@ -40,6 +42,7 @@ public class ToolExecutionHandler : IExternalEventHandler
             tool = PendingTool;
             input = PendingInput;
             session = PendingSession;
+            if (tool != null) _started = true;
         }
 
         var discarded = false;
@@ -60,7 +63,7 @@ public class ToolExecutionHandler : IExternalEventHandler
             {
                 // Only store the result if this execution is still current
                 // (not superseded by a timeout + new prepare).
-                if (_executionId == myId)
+                if (_executionId == myId && !_abandoned)
                     Result = result;
                 else
                     discarded = true;
@@ -72,7 +75,7 @@ public class ToolExecutionHandler : IExternalEventHandler
                 // the model may differ from what the caller observed. Record the
                 // divergence — the audit log is the source of truth.
                 _auditLogger.LogWithPerf(tool.Name,
-                    "completed_after_timeout (result discarded; model may have changed)",
+                    "completed_after_timeout_or_blocked (result discarded; model may have changed)",
                     result.Success, result.Error?.Code,
                     errorMessage: result.Error?.Message);
             }
@@ -110,6 +113,9 @@ public class ToolExecutionHandler : IExternalEventHandler
                 return false;
 
             _executionId++;
+            _started = false;
+            _abandoned = false;
+            BlockedDialogSignal.Reset();
             PendingTool = tool;
             PendingInput = input;
             PendingSession = session;
@@ -125,10 +131,24 @@ public class ToolExecutionHandler : IExternalEventHandler
         return _resetEvent.WaitOne(timeoutMs);
     }
 
+    public bool WaitForCompletionOrBlocked(int timeoutMs, out BlockedDialogInfo? blocked)
+    {
+        int result = WaitHandle.WaitAny(new[] { _resetEvent, BlockedDialogSignal.WaitHandle }, timeoutMs);
+        blocked = result == 1 ? BlockedDialogSignal.Current : null;
+        return result == 0;
+    }
+
     public void ClearPreparedExecution()
     {
         lock (_stateLock)
         {
+            if (_started && _hasPendingOrRunning)
+            {
+                // Revit cannot be cancelled from this thread. Keep the slot reserved until
+                // its UI-thread execution actually returns, even after the caller leaves.
+                _abandoned = true;
+                return;
+            }
             PendingTool = null;
             PendingInput = null;
             PendingSession = null;

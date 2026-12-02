@@ -214,16 +214,19 @@ public sealed class CreateDocumentTool : IRiveTTTool
                 }
                 else
                 {
+                    using var dialogs = new OpenDialogAutoAnswer(uiApplication);
                     try
                     {
-                        using var dialogs = new OpenDialogAutoAnswer(uiApplication);
                         uiApplication.OpenAndActivateDocument(targetPath);
                         activated = true;
-                        dismissedDialogs = dialogs.Answered;
                     }
                     catch (Exception exception)
                     {
                         activationError = exception.Message;
+                    }
+                    finally
+                    {
+                        dismissedDialogs = dialogs.Answered;
                     }
                 }
             }

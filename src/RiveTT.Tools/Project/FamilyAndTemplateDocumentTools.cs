@@ -126,7 +126,7 @@ public sealed class OpenFamilyTool : IRiveTTTool
                           "The active document has changed — every later tool call targets this family until " +
                           "you switch back." +
                           (dialogs.Answered.Count > 0
-                              ? $" {dialogs.Answered.Count} Revit dialog(s) were answered automatically."
+                              ? $" {dialogs.Answered.Count} Revit dialog response(s) were attempted; see dismissedDialogs."
                               : ""),
                 path = opened?.PathName ?? filePath,
                 title = opened?.Title,
@@ -140,7 +140,8 @@ public sealed class OpenFamilyTool : IRiveTTTool
         {
             return RiveTTResult<object>.Fail(RiveTTErrorCode.TransactionFailed,
                 $"Could not open and activate the family: {exception.Message}",
-                suggestion: "Close any open dialog in Revit and retry.");
+                suggestion: "Close any open dialog in Revit and retry.",
+                context: new Dictionary<string, object> { ["dismissedDialogs"] = dialogs.Answered, ["warnings"] = dialogs.Warnings });
         }
     }
 }
@@ -211,7 +212,7 @@ public sealed class OpenTemplateTool : IRiveTTTool
                 message = $"Opened and activated the template '{opened?.Title ?? Path.GetFileName(filePath)}'. " +
                           "Changes made here and saved (save_document) modify the template file itself." +
                           (dialogs.Answered.Count > 0
-                              ? $" {dialogs.Answered.Count} Revit dialog(s) were answered automatically."
+                              ? $" {dialogs.Answered.Count} Revit dialog response(s) were attempted; see dismissedDialogs."
                               : ""),
                 path = opened?.PathName ?? filePath,
                 title = opened?.Title,
@@ -224,7 +225,8 @@ public sealed class OpenTemplateTool : IRiveTTTool
         {
             return RiveTTResult<object>.Fail(RiveTTErrorCode.TransactionFailed,
                 $"Could not open and activate the template: {exception.Message}",
-                suggestion: "Close any open dialog in Revit and retry.");
+                suggestion: "Close any open dialog in Revit and retry.",
+                context: new Dictionary<string, object> { ["dismissedDialogs"] = dialogs.Answered, ["warnings"] = dialogs.Warnings });
         }
     }
 }
@@ -325,6 +327,7 @@ public sealed class CloseDocumentTool : IRiveTTTool
                 suggestion: "Open or activate another document first (open_document, open_family, or " +
                             "open_template), then retry.");
 
+        using var dialogs = new OpenDialogAutoAnswer(uiApplication);
         try
         {
             var closedTitle = target!.Title;
@@ -333,7 +336,6 @@ public sealed class CloseDocumentTool : IRiveTTTool
 
             if (isActive)
             {
-                using var dialogs = new OpenDialogAutoAnswer(uiApplication);
                 uiApplication!.OpenAndActivateDocument(swapCandidate!.PathName);
                 swappedToPath = swapCandidate.PathName;
             }
@@ -344,7 +346,8 @@ public sealed class CloseDocumentTool : IRiveTTTool
                     $"Revit refused to close '{closedTitle}' (Document.Close returned false).",
                     suggestion: saveModified
                         ? "Check the document can be saved to its current path."
-                        : "The document may have unsaved changes; pass saveModified=true to save first.");
+                        : "The document may have unsaved changes; pass saveModified=true to save first.",
+                    context: new Dictionary<string, object> { ["dismissedDialogs"] = dialogs.Answered, ["warnings"] = dialogs.Warnings });
 
             return RiveTTResult<object>.Ok(new
             {
@@ -354,13 +357,16 @@ public sealed class CloseDocumentTool : IRiveTTTool
                 closedPath,
                 closedTitle,
                 savedBeforeClosing = saveModified,
-                swappedToPath
+                swappedToPath,
+                dismissedDialogs = dialogs.Answered,
+                warnings = dialogs.Warnings
             });
         }
         catch (Exception exception)
         {
             return RiveTTResult<object>.Fail(RiveTTErrorCode.TransactionFailed,
-                $"Could not close the document: {exception.Message}");
+                $"Could not close the document: {exception.Message}",
+                context: new Dictionary<string, object> { ["dismissedDialogs"] = dialogs.Answered, ["warnings"] = dialogs.Warnings });
         }
     }
 
